@@ -18,6 +18,7 @@ const FieldError = ({ error }) =>
   error ? <p className="text-red-500 text-xs">{error.message}</p> : null;
 
 const AddProduct = () => {
+  useDocumentTitle("Add Product");
   const { mutate: addProduct, isPending } = useAddProduct();
   const navigate = useNavigate();
 
@@ -40,7 +41,6 @@ const AddProduct = () => {
       price: data.price,
       offerPrice: data.offerPrice,
     };
-    useDocumentTitle("Add Product");
 
     const formData = new FormData();
     formData.append("productData", JSON.stringify(productData));
