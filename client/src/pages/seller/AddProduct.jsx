@@ -1,105 +1,110 @@
-import { useState } from "react";
+import { useForm, Controller } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { assets, categories } from "../../assets/assets";
-import { useAppContext } from "../../context/AppContext";
-import toast from "react-hot-toast";
+import { useNavigate } from "react-router-dom";
+import { useAddProduct } from "../../hooks/useProducts";
+import {
+  productSchema,
+  productDefaultValues,
+} from "../../schemas/productSchema";
+import { useDocumentTitle } from "../../hooks/useDocumentTitle";
+
+const inputClass = (error) =>
+  `outline-none md:py-2.5 py-2 px-3 rounded border transition ${
+    error ? "border-red-500" : "border-gray-500/40 focus:border-primary"
+  }`;
+
+const FieldError = ({ error }) =>
+  error ? <p className="text-red-500 text-xs">{error.message}</p> : null;
 
 const AddProduct = () => {
-  const { axios, fetchProducts } = useAppContext();
-  const [files, setFiles] = useState([]);
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [category, setCategory] = useState("");
-  const [price, setPrice] = useState("");
-  const [offerPrice, setOfferPrice] = useState("");
-  const [loading, setLoading] = useState(false);
+  const { mutate: addProduct, isPending } = useAddProduct();
+  const navigate = useNavigate();
 
-  const onSubmitHandler = async (e) => {
-    e.preventDefault();
+  const {
+    register,
+    handleSubmit,
+    control,
+    reset,
+    formState: { errors },
+  } = useForm({
+    resolver: zodResolver(productSchema),
+    defaultValues: productDefaultValues,
+  });
 
-    if (files.filter(Boolean).length === 0) {
-      return toast.error("Please select at least one image");
-    }
+  const onSubmit = (data) => {
+    const productData = {
+      name: data.name,
+      description: data.description.split("\n"),
+      category: data.category,
+      price: data.price,
+      offerPrice: data.offerPrice,
+    };
+    useDocumentTitle("Add Product");
 
-    try {
-      setLoading(true);
+    const formData = new FormData();
+    formData.append("productData", JSON.stringify(productData));
+    data.images.forEach((file) => file && formData.append("images", file));
 
-      const productData = {
-        name,
-        description: description.split("\n"), // لو الـ schema مصفوفة، لو نص واحد خليه description
-        category,
-        price: Number(price),
-        offerPrice: Number(offerPrice),
-      };
-
-      const formData = new FormData();
-      formData.append("productData", JSON.stringify(productData));
-      files.forEach((file) => file && formData.append("images", file));
-
-      const { data } = await axios.post("/api/product/add", formData);
-
-      if (data.success) {
-        toast.success(data.message);
-        setName("");
-        setDescription("");
-        setCategory("");
-        setPrice("");
-        setOfferPrice("");
-        setFiles([]);
-        // todo will use tankstack query
-        await fetchProducts();
-      } else {
-        toast.error(data.message);
-      }
-    } catch (error) {
-      toast.error(error.response?.data?.message || error.message);
-    } finally {
-      setLoading(false);
-    }
+    addProduct(formData, {
+      onSuccess: () => {
+        reset();
+        navigate("/seller/product-list");
+      },
+    });
   };
 
   return (
     <div className="no-scrollbar! py-10 flex flex-col justify-between bg-white">
       <form
-        onSubmit={onSubmitHandler}
+        onSubmit={handleSubmit(onSubmit)}
+        noValidate
         className="md:p-10 p-4 space-y-5 max-w-lg"
       >
         {/* Product Images Upload */}
         <div>
           <p className="text-base font-medium">Product Image</p>
-          <div className="flex flex-wrap items-center gap-3 mt-2">
-            {Array(4)
-              .fill("")
-              .map((_, index) => (
-                <label
-                  key={index}
-                  htmlFor={`image${index}`}
-                  className="cursor-pointer"
-                >
-                  <input
-                    accept="image/*"
-                    type="file"
-                    id={`image${index}`}
-                    onChange={(e) => {
-                      const updatedFiles = [...files];
-                      updatedFiles[index] = e.target.files[0];
-                      setFiles(updatedFiles);
-                    }}
-                    hidden
-                  />
-                  <img
-                    className="max-w-24 h-24 object-cover border border-gray-300 rounded"
-                    alt="uploadArea"
-                    src={
-                      files[index]
-                        ? URL.createObjectURL(files[index])
-                        : assets.upload_area
-                    }
-                    width={100}
-                    height={100}
-                  />
-                </label>
-              ))}
-          </div>
+          <Controller
+            name="images"
+            control={control}
+            render={({ field: { value, onChange } }) => (
+              <div className="flex flex-wrap items-center gap-3 mt-2">
+                {Array(4)
+                  .fill("")
+                  .map((_, index) => (
+                    <label
+                      key={index}
+                      htmlFor={`image${index}`}
+                      className="cursor-pointer"
+                    >
+                      <input
+                        accept="image/*"
+                        type="file"
+                        id={`image${index}`}
+                        onChange={(e) => {
+                          const updated = [...value];
+                          updated[index] = e.target.files[0];
+                          onChange(updated);
+                        }}
+                        hidden
+                      />
+                      <img
+                        className="max-w-24 h-24 object-cover border border-gray-300 rounded"
+                        alt="uploadArea"
+                        src={
+                          value[index]
+                            ? URL.createObjectURL(value[index])
+                            : assets.upload_area
+                        }
+                        width={100}
+                        height={100}
+                      />
+                    </label>
+                  ))}
+              </div>
+            )}
+          />
+          <FieldError error={errors.images} />
         </div>
 
         {/* Product Name */}
@@ -110,12 +115,11 @@ const AddProduct = () => {
           <input
             id="product-name"
             type="text"
-            onChange={(e) => setName(e.target.value)}
-            value={name}
             placeholder="Type here"
-            className="outline-none md:py-2.5 py-2 px-3 rounded border border-gray-500/40 focus:border-primary transition"
-            required
+            className={inputClass(errors.name)}
+            {...register("name")}
           />
+          <FieldError error={errors.name} />
         </div>
 
         {/* Product Description */}
@@ -127,13 +131,13 @@ const AddProduct = () => {
             Product Description
           </label>
           <textarea
-            onChange={(e) => setDescription(e.target.value)}
-            value={description}
             id="product-description"
             rows={4}
-            className="outline-none md:py-2.5 py-2 px-3 rounded border border-gray-500/40 resize-none focus:border-primary transition"
             placeholder="Type here"
-          ></textarea>
+            className={`${inputClass(errors.description)} resize-none`}
+            {...register("description")}
+          />
+          <FieldError error={errors.description} />
         </div>
 
         {/* Category */}
@@ -142,11 +146,9 @@ const AddProduct = () => {
             Category
           </label>
           <select
-            onChange={(e) => setCategory(e.target.value)}
-            value={category}
             id="category"
-            className="outline-none md:py-2.5 py-2 px-3 rounded border border-gray-500/40 bg-white focus:border-primary transition cursor-pointer"
-            required
+            className={`${inputClass(errors.category)} bg-white cursor-pointer`}
+            {...register("category")}
           >
             <option value="">Select Category</option>
             {categories.map((c, index) => (
@@ -155,46 +157,45 @@ const AddProduct = () => {
               </option>
             ))}
           </select>
+          <FieldError error={errors.category} />
         </div>
 
-        {/* Prices Section */}
-        <div className="flex items-center gap-5 flex-wrap max-w-md">
+        {/* Prices */}
+        <div className="flex items-start gap-5 flex-wrap max-w-md">
           <div className="flex-1 flex flex-col gap-1">
             <label className="text-base font-medium" htmlFor="product-price">
               Product Price
             </label>
             <input
-              onChange={(e) => setPrice(e.target.value)}
-              value={price}
               id="product-price"
               type="number"
               placeholder="0"
-              className="outline-none md:py-2.5 py-2 px-3 rounded border border-gray-500/40 focus:border-primary transition"
-              required
+              className={inputClass(errors.price)}
+              {...register("price")}
             />
+            <FieldError error={errors.price} />
           </div>
           <div className="flex-1 flex flex-col gap-1">
             <label className="text-base font-medium" htmlFor="offer-price">
               Offer Price
             </label>
             <input
-              onChange={(e) => setOfferPrice(e.target.value)}
-              value={offerPrice}
               id="offer-price"
               type="number"
               placeholder="0"
-              className="outline-none md:py-2.5 py-2 px-3 rounded border border-gray-500/40 focus:border-primary transition"
-              required
+              className={inputClass(errors.offerPrice)}
+              {...register("offerPrice")}
             />
+            <FieldError error={errors.offerPrice} />
           </div>
         </div>
 
-        {/* Submit Button */}
         <button
+          disabled={isPending}
           type="submit"
-          className="px-8 py-2.5 bg-primary hover:bg-primary-dull text-white font-medium rounded transition cursor-pointer shadow-md"
+          className="px-8 py-2.5 bg-primary hover:bg-primary-dull text-white font-medium rounded transition cursor-pointer shadow-md disabled:opacity-60"
         >
-          ADD
+          {isPending ? "Adding..." : "Add"}
         </button>
       </form>
     </div>

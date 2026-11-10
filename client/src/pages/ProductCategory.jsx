@@ -2,11 +2,14 @@ import { useParams } from "react-router-dom";
 import { useAppContext } from "../context/AppContext";
 import { categories } from "../assets/assets";
 import ProductCard from "../components/ProductCard";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
 
 const ProductCategory = () => {
   const { products } = useAppContext();
   const { category } = useParams();
-
+  useDocumentTitle(
+    category ? category[0].toUpperCase() + category.slice(1) : "Products",
+  );
   const searchCategory = categories.find(
     (c) => c.path.toLowerCase() === category?.toLowerCase(),
   )?.text;

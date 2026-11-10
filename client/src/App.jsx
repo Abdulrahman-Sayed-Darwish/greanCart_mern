@@ -1,54 +1,97 @@
+import { Suspense, lazy } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
-import Navbar from "./components/Navbar";
-import Home from "./pages/Home";
 import { Toaster } from "react-hot-toast";
+import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
-import { useAppContext } from "./context/AppContext";
 import Login from "./components/Login";
-import AllProducts from "./pages/AllProducts";
-import ProductCategory from "./pages/ProductCategory";
-import ProductDetails from "./pages/ProductDetails";
-import Cart from "./pages/Cart";
-import AddAddress from "./pages/AddAddress";
-import MyOrders from "./pages/MyOrders";
-import SellerLogin from "./components/seller/SellerLogin";
-import SellerLayout from "./pages/seller/SellerLayout";
-import ProductList from "./pages/seller/ProductList";
-import AddProduct from "./pages/seller/AddProduct";
-import Orders from "./pages/seller/Orders";
-import Loading from "./components/Loading";
+import ErrorBoundary from "./components/ErrorBoundary";
+import PageLoader from "./components/PageLoader";
+import UserRoute from "./routes/UserRoute";
+import SellerRoute from "./routes/SellerRoute";
+import { useAppContext } from "./context/AppContext";
+
+import ProductDetailsSkeleton from "./components/skeletons/ProductDetailsSkeleton";
+import ProductListSkeleton from "./components/skeletons/ProductListSkeleton";
+import SellerOrdersSkeleton from "./components/skeletons/SellerOrdersSkeleton";
+import PageTransition from "./components/ui/PageTransition";
+import { AnimatePresence } from "framer-motion";
+
+// Pages (lazy)
+const Home = lazy(() => import("./pages/Home"));
+const AllProducts = lazy(() => import("./pages/AllProducts"));
+const ProductCategory = lazy(() => import("./pages/ProductCategory"));
+const ProductDetails = lazy(() => import("./pages/ProductDetails"));
+const Cart = lazy(() => import("./pages/Cart"));
+const AddAddress = lazy(() => import("./pages/AddAddress"));
+const MyOrders = lazy(() => import("./pages/MyOrders"));
+const Contact = lazy(() => import("./pages/Contact"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+// Seller pages (lazy)
+const AddProduct = lazy(() => import("./pages/seller/AddProduct"));
+const ProductList = lazy(() => import("./pages/seller/ProductList"));
+const Orders = lazy(() => import("./pages/seller/Orders"));
+
+const page = (Component, fallback = <PageLoader />) => (
+  <Suspense fallback={fallback}>
+    <Component />
+  </Suspense>
+);
+
 function App() {
-  const isSellerPath = useLocation().pathname.includes("seller");
-  const { showUserLogin, isSeller } = useAppContext();
+  const { pathname } = useLocation();
+  const isSellerPath = pathname.includes("seller");
+  const { showUserLogin } = useAppContext();
+
   return (
-    <div className="">
+    <div className="min-h-screen flex flex-col">
       <Toaster />
-      {isSellerPath ? null : <Navbar />}
-      {showUserLogin ? <Login /> : null}
-      <div
-        className={` ${isSellerPath ? "" : "px-6 md:px-16 lg:px-2 xl:px-32"}`}
+      {!isSellerPath && <Navbar />}
+      <AnimatePresence>{showUserLogin && <Login />}</AnimatePresence>
+
+      <main
+        className={`flex-1 ${isSellerPath ? "" : "px-6 md:px-16 lg:px-2 xl:px-32"}`}
       >
-        <Routes>
-          <Route path="/" element={<Home />} />
+        <ErrorBoundary key={pathname}>
+          <PageTransition key={pathname}>
+            <Routes>
+              {/* Public */}
+              <Route path="/" element={page(Home)} />
+              <Route path="/contact" element={page(Contact)} />
+              <Route path="/products" element={page(AllProducts)} />
+              <Route
+                path="/products/:category"
+                element={page(ProductCategory)}
+              />
+              <Route
+                path="/products/:category/:id"
+                element={page(ProductDetails, <ProductDetailsSkeleton />)}
+              />
+              <Route path="/cart" element={page(Cart)} />
 
-          <Route path="/cart" element={<Cart />} />
-          <Route path="/add-address" element={<AddAddress />} />
-          <Route path="/my-orders" element={<MyOrders />} />
-          <Route path="/products" element={<AllProducts />} />
-          <Route path="/products/:category" element={<ProductCategory />} />
-          <Route path="/products/:category/:id" element={<ProductDetails />} />
-          <Route path="/loader" element={<Loading />} />
+              {/* User only */}
+              <Route element={<UserRoute />}>
+                <Route path="/my-orders" element={page(MyOrders)} />
+                <Route path="/add-address" element={page(AddAddress)} />
+              </Route>
 
-          <Route
-            path="/seller"
-            element={isSeller ? <SellerLayout /> : <SellerLogin />}
-          >
-            <Route index element={<AddProduct />} />
-            <Route path="product-list" element={<ProductList />} />
-            <Route path="orders" element={<Orders />} />
-          </Route>
-        </Routes>
-      </div>
+              {/* Seller (login أو layout حسب isSeller) */}
+              <Route path="/seller" element={<SellerRoute />}>
+                <Route index element={page(AddProduct)} />
+                <Route
+                  path="product-list"
+                  element={page(ProductList, <ProductListSkeleton />)}
+                />
+                <Route
+                  path="orders"
+                  element={page(Orders, <SellerOrdersSkeleton />)}
+                />
+              </Route>
+
+              <Route path="*" element={page(NotFound)} />
+            </Routes>
+          </PageTransition>
+        </ErrorBoundary>
+      </main>
 
       {!isSellerPath && <Footer />}
     </div>

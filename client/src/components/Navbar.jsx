@@ -3,36 +3,21 @@ import { NavLink } from "react-router-dom";
 import { assets } from "../assets/assets";
 import { useAppContext } from "../context/AppContext";
 import toast from "react-hot-toast";
+import { useLogout } from "../hooks/useAuth";
 
 const Navbar = () => {
+  const hadSession = localStorage.getItem("hasSession") === "1";
   const [open, setOpen] = useState(false);
+  const { mutate: logout } = useLogout();
   const {
     user,
-    setUser,
+    userLoading,
     setShowUserLogin,
     navigate,
     setSearchQuery,
     searchQuery,
     getCartCount,
-    axios,
-    setCartItems,
   } = useAppContext();
-
-  const logout = async () => {
-    try {
-      const { data } = await axios.post("/api/user/logout");
-      if (data.success) {
-        setUser(null);
-        setCartItems({});
-        toast.success(data.message);
-        navigate("/");
-      } else {
-        toast.error(data.message);
-      }
-    } catch (error) {
-      toast.error(error.response?.data?.message || error.message);
-    }
-  };
 
   useEffect(() => {
     if (searchQuery.length > 0) {
@@ -48,7 +33,7 @@ const Navbar = () => {
     }`;
 
   return (
-    <nav className="flex items-center justify-between px-6 md:px-16 lg:px-24 xl:px-32 py-4 border-b border-gray-300 bg-white relative transition-all">
+    <nav className="sticky top-0 z-40 flex items-center justify-between px-6 md:px-16 lg:px-24 xl:px-32 py-4 border-b border-gray-300 bg-white/95 backdrop-blur transition-all">
       <NavLink to="/">
         <img src={assets.logo} alt="Logo" />
       </NavLink>
@@ -86,26 +71,18 @@ const Navbar = () => {
             className="w-[18px] h-[18px]"
           />
           <button className="absolute -top-2 -right-3 text-xs text-white bg-primary w-[18px] h-[18px] rounded-full flex items-center justify-center">
-            {getCartCount}
+            {user && hadSession && getCartCount}
           </button>
         </div>
 
         {/* Desktop Auth Button / Profile Dropdown */}
-        {!user ? (
-          <button
-            onClick={() => setShowUserLogin(true)}
-            className="cursor-pointer px-8 py-2 bg-primary hover:bg-primary-dull transition text-white rounded-full"
-          >
-            Login
-          </button>
-        ) : (
+        {user ? (
           <div className="relative group cursor-pointer">
             <img
               src={assets.profile_icon}
               alt="Profile"
               className="w-9 h-9 rounded-full object-cover"
             />
-
             <div className="absolute right-0 top-10 hidden group-hover:block bg-white shadow-lg border border-gray-200 rounded-md py-2 w-36 z-50">
               <p
                 onClick={() => navigate("/my-orders")}
@@ -114,13 +91,22 @@ const Navbar = () => {
                 My Orders
               </p>
               <p
-                onClick={logout}
+                onClick={() => logout()}
                 className="px-4 py-2 hover:bg-gray-100 text-sm text-red-600 cursor-pointer"
               >
                 Logout
               </p>
             </div>
           </div>
+        ) : userLoading && hadSession ? (
+          <div className="w-9 h-9 rounded-full bg-gray-200 animate-pulse" />
+        ) : (
+          <button
+            onClick={() => setShowUserLogin(true)}
+            className="cursor-pointer px-8 py-2 bg-primary hover:bg-primary-dull transition text-white rounded-full"
+          >
+            Login
+          </button>
         )}
       </div>
 
@@ -175,7 +161,7 @@ const Navbar = () => {
         </NavLink>
         {user && (
           <NavLink
-            to="/orders"
+            to="/my-orders"
             onClick={() => setOpen(false)}
             className={({ isActive }) =>
               `block py-1 ${isActive ? "text-primary font-semibold" : "text-gray-600 hover:text-primary"}`
@@ -203,13 +189,15 @@ const Navbar = () => {
             <button
               onClick={() => {
                 setOpen(false);
-                logout();
+                logout(undefined, { onSuccess: () => navigate("/") });
               }}
               className="cursor-pointer w-full px-6 py-2 bg-gray-200 hover:bg-gray-300 transition text-gray-700 rounded-full text-sm text-center"
             >
               Logout
             </button>
           </div>
+        ) : userLoading && hadSession ? (
+          <div className="w-full h-10 mt-2 rounded-full bg-gray-200 animate-pulse" />
         ) : (
           <button
             onClick={() => {

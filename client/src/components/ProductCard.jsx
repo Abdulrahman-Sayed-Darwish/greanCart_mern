@@ -1,6 +1,6 @@
 import { useAppContext } from "../context/AppContext";
 import { assets } from "../assets/assets";
-
+import { motion } from "framer-motion";
 const ProductCard = ({ product }) => {
   const { currency, cartItems, addToCart, updateCartItem, navigate } =
     useAppContext();
@@ -53,7 +53,9 @@ const ProductCard = ({ product }) => {
             </p>
             <div className="text-primary">
               {!cartItems[product._id] ? (
-                <button
+                <motion.button
+                  whileHover={{ scale: 1.03 }}
+                  whileTap={{ scale: 0.97 }}
                   className="flex items-center justify-center gap-1 bg-primary/10 border border-primary/30 md:w-[80px] w-[64px] h-[34px] rounded text-primary font-medium cursor-pointer hover:bg-primary/20 transition-colors"
                   onClick={(e) => {
                     (addToCart(product._id), e.stopPropagation());
@@ -65,7 +67,7 @@ const ProductCard = ({ product }) => {
                     className="w-4 h-4"
                   />
                   Add
-                </button>
+                </motion.button>
               ) : (
                 <div className="flex items-center justify-center gap-2 md:w-20 w-16 h-[34px] bg-primary/15 border border-primary/30 rounded select-none text-primary">
                   <button

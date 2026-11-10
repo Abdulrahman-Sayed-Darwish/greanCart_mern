@@ -1,37 +1,46 @@
-import React, { useState, useEffect } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { useAppContext } from "../context/AppContext";
-import ProductCard from "../components/ProductCard"; // لو عاوز تعرض المنتجات المشابهة تحت
+import ProductCard from "../components/ProductCard";
+import ProductDetailsSkeleton from "../components/skeletons/ProductDetailsSkeleton";
 import { assets } from "../assets/assets";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
 
 const ProductDetails = () => {
   const { id } = useParams();
-  const { products, navigate, addToCart, currency } = useAppContext();
-  const [thumbnail, setThumbnail] = useState("");
+  const { products, productsLoading, navigate, addToCart, currency } =
+    useAppContext();
+  const [selectedImage, setSelectedImage] = useState(null);
+
   const product = products.find((item) => item._id === id);
+  useDocumentTitle(product?.name);
 
-  useEffect(() => {
-    if (product && product.images && product.images.length > 0) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setThumbnail(product.images[0]);
-    }
-  }, [product]);
-
+  if (productsLoading) return <ProductDetailsSkeleton />;
   if (!product) {
     return (
-      <div className="flex justify-center items-center min-h-[60vh]">
-        <p className="text-gray-500 text-lg">Loading...</p>
+      <div className="flex flex-col justify-center items-center min-h-[60vh] gap-4">
+        <p className="text-gray-500 text-lg">Product not found.</p>
+        <button
+          onClick={() => navigate("/products")}
+          className="px-6 py-2.5 bg-primary hover:bg-primary-dull text-white rounded-lg transition cursor-pointer"
+        >
+          Back to products
+        </button>
       </div>
     );
   }
 
-  const relatedProducts = products.filter(
-    (rp) => rp.category === product.category && rp._id !== product._id,
-  );
+  // الصورة المختارة، أو أول صورة كـ default (من غير useEffect)
+  const thumbnail = selectedImage ?? product.images?.[0] ?? "";
 
-  const navigateTo = (path) => {
-    navigate(path);
-  };
+  const relatedProducts = products
+    .filter(
+      (rp) =>
+        rp.category === product.category &&
+        rp._id !== product._id &&
+        rp.inStock,
+    )
+    .slice(0, 5);
 
   return (
     <div className="max-w-6xl w-full px-6 mt-14 mx-auto">
@@ -39,13 +48,13 @@ const ProductDetails = () => {
       <p className="text-gray-500 text-sm">
         <span
           className="cursor-pointer hover:text-primary"
-          onClick={() => navigateTo("/")}
+          onClick={() => navigate("/")}
         >
           Home
         </span>{" "}
         /
         <span
-          onClick={() => navigateTo("/products")}
+          onClick={() => navigate("/products")}
           className="cursor-pointer hover:text-primary"
         >
           {" "}
@@ -54,7 +63,7 @@ const ProductDetails = () => {
         /
         <span
           onClick={() =>
-            navigateTo(`/products/${product.category.toLowerCase()}`)
+            navigate(`/products/${product.category.toLowerCase()}`)
           }
           className="cursor-pointer hover:text-primary"
         >
@@ -68,10 +77,10 @@ const ProductDetails = () => {
         {/* Images Gallery */}
         <div className="flex gap-3">
           <div className="flex flex-col gap-3">
-            {product.images.map((image, index) => (
+            {product.images?.map((image, index) => (
               <div
                 key={index}
-                onClick={() => setThumbnail(image)}
+                onClick={() => setSelectedImage(image)}
                 className={`border max-w-24 rounded overflow-hidden cursor-pointer transition ${
                   thumbnail === image ? "border-primary" : "border-gray-500/30"
                 }`}
@@ -88,7 +97,7 @@ const ProductDetails = () => {
           <div className="border border-gray-500/30 max-w-100 h-96 rounded overflow-hidden flex items-center justify-center bg-gray-50">
             <img
               src={thumbnail}
-              alt="Selected product"
+              alt={product.name}
               className="w-full h-full object-contain"
             />
           </div>
@@ -100,11 +109,13 @@ const ProductDetails = () => {
 
           {/* Rating */}
           <div className="flex items-center gap-0.5 mt-2">
-            {Array(5)
-              .fill("")
-              .map((_, i) => (
-                <img src={i < 4 ? assets.star_icon : assets.star_dull_icon} />
-              ))}
+            {Array.from({ length: 5 }).map((_, i) => (
+              <img
+                key={i}
+                src={i < 4 ? assets.star_icon : assets.star_dull_icon}
+                alt=""
+              />
+            ))}
             <span className="text-base ml-2 text-gray-600">({4})</span>
           </div>
 
@@ -154,7 +165,7 @@ const ProductDetails = () => {
         </div>
       </div>
 
-      {/* Related Products Section (اختياري لو تحب تعرضهم تحت) */}
+      {/* Related Products */}
       {relatedProducts.length > 0 && (
         <div className="mt-20">
           <h2 className="text-2xl font-bold text-gray-800 mb-6">
@@ -162,12 +173,9 @@ const ProductDetails = () => {
           </h2>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6">
-            {relatedProducts
-              .filter((product) => product.inStock)
-              .slice(0, 5)
-              .map((prod) => (
-                <ProductCard key={prod._id} product={prod} />
-              ))}
+            {relatedProducts.map((prod) => (
+              <ProductCard key={prod._id} product={prod} />
+            ))}
           </div>
 
           <div className="flex justify-center mt-10">

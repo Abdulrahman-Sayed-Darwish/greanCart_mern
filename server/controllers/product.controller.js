@@ -86,7 +86,7 @@ export const changeStock = async (req, res) => {
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res
         .status(400)
-        .json({ success: false, message: "Invalid product id" });
+        .json({ success: false, message: `Invalid product id ${id}` });
     }
 
     // 2) تحقق إن inStock قيمة boolean
@@ -100,6 +100,12 @@ export const changeStock = async (req, res) => {
       { inStock },
       { returnDocument: "after" },
     );
+    if (!product) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found",
+      });
+    }
     res.json({ success: true, message: "stock updated" });
   } catch (error) {
     res.json({ success: false, message: error.message });

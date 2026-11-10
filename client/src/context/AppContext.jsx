@@ -1,77 +1,71 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import axios from "axios";
-axios.defaults.withCredentials = true;
-axios.defaults.baseURL = import.meta.env.VITE_BACKEND_URL;
+
+import { useProducts } from "../hooks/useProducts";
+import { authKeys, useSeller, useUser } from "../hooks/useAuth";
+import api, { setUnauthorizedHandler } from "../api/axios";
+import { useQueryClient } from "@tanstack/react-query";
+
 // eslint-disable-next-line react-refresh/only-export-components
 export const AppContext = createContext();
+const EMPTY = [];
 
 export const AppContextProvider = ({ children }) => {
+  const queryClient = useQueryClient();
+
   const currency = import.meta.env.VITE_CURRENCY;
   const navigate = useNavigate();
-  const [user, setUser] = useState(null);
-  const [isSeller, setIsSeller] = useState(false);
+
+  const { data: user = null, isLoading: userLoading } = useUser();
+  const { data: isSeller = false, isLoading: isSellerLoading } = useSeller();
+
   const [showUserLogin, setShowUserLogin] = useState(false);
-  const [products, setProducts] = useState([]);
   const [cartItems, setCartItems] = useState({});
   const [searchQuery, setSearchQuery] = useState("");
-  const [productsLoading, setProductsLoading] = useState(true);
+  //  products
+  const {
+    data: products = [],
+    isLoading: productsLoading,
+    isError: productsError,
+    error: productsErrorObj,
+    refetch: refetchProducts,
+  } = useProducts();
 
   // fetch seller status / admin@example.com
-  const [isSellerLoading, setIsSellerLoading] = useState(true);
-  // fetch seller status
-  const fetchSeller = async () => {
-    try {
-      const { data } = await axios.get("/api/seller/is-auth");
-      setIsSeller(data.success);
-    } catch (error) {
-      setIsSeller(false);
-    } finally {
-      setIsSellerLoading(false);
-    }
-  };
-  // fetch user auth status , userData and CartItems
-  const fetchUser = async () => {
-    try {
-      const { data } = await axios.get("/api/user/is-auth");
-      if (data.success) {
-        setUser(data.userData);
-        setCartItems(data.userData.cartItems);
-      } else {
-        setUser(null);
-      }
-    } catch (error) {
-      setUser(null);
-    }
-  };
-  //   fetch all products
-  const fetchProducts = async () => {
-    try {
-      const { data } = await axios.get("/api/product/list");
-      if (data.success) {
-        setProducts(data.products);
-      } else {
-        toast.error(data.message);
-      }
-    } catch (error) {
-      toast.error(error.response?.data?.message || error.message);
-    } finally {
-      setProductsLoading(false);
-    }
-  };
+
+  // حمّل الكارت من اليوزر أول ما يتسجّل دخول أو يتعمل refresh
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchProducts();
-    fetchSeller();
-    fetchUser();
-  }, []);
+    if (user) setCartItems(user.cartItems || {});
+  }, [user?._id]);
+
+  useEffect(() => {
+    setUnauthorizedHandler((url) => {
+      if (url.includes("/api/seller")) {
+        queryClient.setQueryData(authKeys.seller, false);
+      } else {
+        queryClient.setQueryData(authKeys.user, null);
+        setCartItems({});
+        setShowUserLogin(true);
+      }
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [queryClient]);
+  // نضّف بيانات اليوزر لما يخرج
+  useEffect(() => {
+    if (!userLoading && !user) {
+      setCartItems({});
+      // setAddresses([]);
+      // setSelectedAddress(null);
+    }
+  }, [user, userLoading]);
+
   useEffect(() => {
     if (!user) return;
 
     const timer = setTimeout(async () => {
       try {
-        await axios.post("/api/cart/update", { cartItems });
+        await api.post("/api/cart/update", { cartItems });
       } catch (error) {
         toast.error(error.response?.data?.message || error.message);
       }
@@ -138,9 +132,7 @@ export const AppContextProvider = ({ children }) => {
     () => ({
       navigate,
       user,
-      setUser,
       isSeller,
-      setIsSeller,
       showUserLogin,
       setShowUserLogin,
       products,
@@ -154,11 +146,12 @@ export const AppContextProvider = ({ children }) => {
       setSearchQuery,
       getCartCount,
       getCartTotalAmount,
-      axios,
+      productsError,
+      productsErrorObj,
+      refetchProducts,
       isSellerLoading,
-      fetchProducts,
       productsLoading,
-      fetchUser,
+      userLoading,
     }),
     [
       navigate,
@@ -173,6 +166,10 @@ export const AppContextProvider = ({ children }) => {
       getCartTotalAmount,
       isSellerLoading,
       productsLoading,
+      userLoading,
+      productsError,
+      productsErrorObj,
+      refetchProducts,
     ],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

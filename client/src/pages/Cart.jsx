@@ -1,17 +1,26 @@
 import { useEffect, useMemo, useState } from "react";
+import toast from "react-hot-toast";
 import { useAppContext } from "../context/AppContext";
 import { assets } from "../assets/assets";
-import toast from "react-hot-toast";
+import { useAddresses } from "../hooks/useAddresses";
+import { usePlaceOrderCOD, usePlaceOrderStripe } from "../hooks/useOrders";
+import {
+  CartItemsSkeleton,
+  AddressSkeleton,
+} from "../components/skeletons/CartSkeleton";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
+
+const EMPTY = [];
 
 const Cart = () => {
   const [showAddress, setShowAddress] = useState(false);
-  const [addresses, setAddresses] = useState([]);
-  const [selectedAddress, setSelectedAddress] = useState(null);
   const [paymentOption, setPaymentOption] = useState("COD");
-  const [placingOrder, setPlacingOrder] = useState(false);
+  const [selectedAddressId, setSelectedAddressId] = useState(null);
+  useDocumentTitle("Shopping Cart");
 
   const {
     products,
+    productsLoading,
     currency,
     cartItems,
     setCartItems,
@@ -20,103 +29,71 @@ const Cart = () => {
     getCartTotalAmount,
     getCartCount,
     navigate,
-    axios,
     user,
+    userLoading,
   } = useAppContext();
-  // getAdresss
-  const getAddresses = async () => {
-    try {
-      const { data } = await axios.get("/api/address/get");
-      if (data.success) {
-        setAddresses(data.addresses);
-        if (data.addresses.length > 0) {
-          setSelectedAddress((prev) => prev ?? data.addresses[0]);
-        }
-      } else {
-        toast.error(data.message);
-      }
-    } catch (error) {
-      toast.error(error.response?.data?.message || error.message);
-    }
-  };
+
+  const { data: addressesData, isLoading: addressesLoading } = useAddresses();
+  const codOrder = usePlaceOrderCOD();
+  const stripeOrder = usePlaceOrderStripe();
+
+  const isPlacing =
+    codOrder.isPending || stripeOrder.isPending || stripeOrder.isSuccess;
+
+  const addresses = addressesData ?? EMPTY;
+  const selectedAddress =
+    addresses.find((a) => a._id === selectedAddressId) ?? addresses[0] ?? null;
+
+  // Reset cart & address when the user logs out
   useEffect(() => {
-    if (user) getAddresses();
-  }, [user]);
-
-  // Place order handler
-
-  const placeOrder = async () => {
-    if (placingOrder) return;
-
-    if (!selectedAddress) {
-      return toast.error("Please select an address");
+    if (!userLoading && !user) {
+      setCartItems({});
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSelectedAddressId(null);
     }
+  }, [user, userLoading, setCartItems]);
 
-    const items = Object.keys(cartItems)
-      .filter((id) => cartItems[id] > 0)
-      .map((productId) => ({
-        product: productId,
-        quantity: cartItems[productId],
-      }));
-
-    if (items.length === 0) {
-      return toast.error("Your cart is empty");
-    }
-
-    try {
-      setPlacingOrder(true);
-
-      if (paymentOption === "COD") {
-        const { data } = await axios.post("/api/order/cod", {
-          address: selectedAddress._id,
-          items,
-        });
-
-        if (data.success) {
-          toast.success(data.message);
-          setCartItems({});
-          navigate("/my-orders");
-        } else {
-          toast.error(data.message);
-        }
-      } else {
-        //   PLace Order with Stripe
-        const { data } = await axios.post("/api/order/stripe", {
-          address: selectedAddress._id,
-          items,
-        });
-
-        if (data.success) {
-          window.location.href = data.url;
-        } else {
-          toast.error(data.message);
-        }
-      }
-    } catch (error) {
-      toast.error(error.response?.data?.message || error.message);
-    } finally {
-      setPlacingOrder(false);
-    }
-  };
-
-  // Get cart products dynamically
+  // Cart products (joined with product data)
   const cartProducts = useMemo(() => {
-    let tempArray = [];
+    const result = [];
     for (const key in cartItems) {
       const product = products.find((p) => p._id === key);
       if (product && cartItems[key] > 0) {
-        tempArray.push({
-          ...product,
-          quantity: cartItems[key],
-        });
+        result.push({ ...product, quantity: cartItems[key] });
       }
     }
-    return tempArray;
+    return result;
   }, [cartItems, products]);
 
-  // Calculations for Tax and Final Total
+  // Totals
   const taxAmount = Number((getCartTotalAmount * 0.02).toFixed(2));
   const finalTotalAmount = Number((getCartTotalAmount + taxAmount).toFixed(2));
+
+  const isCartLoading = productsLoading || userLoading;
+
+  const placeOrder = () => {
+    if (isPlacing) return;
+    if (!selectedAddress) return toast.error("Please select an address");
+
+    const items = Object.keys(cartItems)
+      .filter((id) => cartItems[id] > 0)
+      .map((product) => ({ product, quantity: cartItems[product] }));
+
+    if (items.length === 0) return toast.error("Your cart is empty");
+
+    const payload = { address: selectedAddress._id, items };
+
+    if (paymentOption === "COD") {
+      codOrder.mutate(payload, {
+        onSuccess: () => {
+          setCartItems({});
+          navigate("/my-orders");
+        },
+      });
+    } else {
+      stripeOrder.mutate(payload);
+    }
+  };
 
   return (
     <div className="flex flex-col md:flex-row py-16 max-w-6xl w-full px-6 mx-auto gap-10">
@@ -135,7 +112,9 @@ const Cart = () => {
           <p className="text-center">Action</p>
         </div>
 
-        {cartProducts.length === 0 ? (
+        {isCartLoading ? (
+          <CartItemsSkeleton />
+        ) : cartProducts.length === 0 ? (
           <p className="text-gray-500 py-10 text-center text-lg">
             Your cart is empty.
           </p>
@@ -153,13 +132,15 @@ const Cart = () => {
                       `/products/${product.category.toLowerCase()}/${product._id}`,
                     )
                   }
-                  className="cursor-pointer w-20 h-20 md:w-24 md:h-24 flex items-center justify-center border border-gray-200 rounded-lg overflow-hidden bg-gray-50 flex-shrink-0"
+                  className="cursor-pointer w-20 h-20 md:w-24 md:h-24 flex items-center justify-center border border-gray-200 rounded-lg overflow-hidden bg-gray-50 shrink-0"
                 >
-                  <img
-                    className="max-w-full h-full object-cover"
-                    src={product.images[0]}
-                    alt={product.name}
-                  />
+                  {product.images?.[0] && (
+                    <img
+                      className="max-w-full h-full object-cover"
+                      src={product.images[0]}
+                      alt={product.name}
+                    />
+                  )}
                 </div>
                 <div>
                   <p className="hidden md:block font-semibold text-gray-800">
@@ -185,17 +166,13 @@ const Cart = () => {
                         }
                         value={product.quantity}
                       >
-                        {Array(
-                          cartItems[product._id] > 9
-                            ? cartItems[product._id]
-                            : 9,
-                        )
-                          .fill("")
-                          .map((_, index) => (
-                            <option key={index} value={index + 1}>
-                              {index + 1}
-                            </option>
-                          ))}
+                        {Array.from({
+                          length: Math.max(9, product.quantity),
+                        }).map((_, index) => (
+                          <option key={index} value={index + 1}>
+                            {index + 1}
+                          </option>
+                        ))}
                       </select>
                     </div>
                   </div>
@@ -246,47 +223,53 @@ const Cart = () => {
           <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
             Delivery Address
           </p>
-          <div className="relative flex justify-between items-start mt-2 bg-white p-3 rounded-lg border border-gray-200">
-            <p className="text-gray-600 text-sm">
-              {selectedAddress
-                ? `${selectedAddress.street}, ${selectedAddress.city}, ${selectedAddress.state}, ${selectedAddress.country}`
-                : "No address found"}
-            </p>
-            <button
-              onClick={() => setShowAddress(!showAddress)}
-              className="text-primary hover:underline text-sm font-medium cursor-pointer ml-2 flex-shrink-0"
-            >
-              Change
-            </button>
 
-            {showAddress && (
-              <div className="absolute top-14 left-0 bg-white border border-gray-200 shadow-lg rounded-lg text-sm w-full z-20 py-2">
-                {addresses.map((address, index) => (
+          {addressesLoading ? (
+            <AddressSkeleton />
+          ) : (
+            <div className="relative flex justify-between items-start mt-2 bg-white p-3 rounded-lg border border-gray-200">
+              <p className="text-gray-600 text-sm">
+                {selectedAddress
+                  ? `${selectedAddress.street}, ${selectedAddress.city}, ${selectedAddress.state}, ${selectedAddress.country}`
+                  : "No address found"}
+              </p>
+              <button
+                onClick={() => setShowAddress(!showAddress)}
+                className="text-primary hover:underline text-sm font-medium cursor-pointer ml-2 shrink-0"
+              >
+                Change
+              </button>
+
+              {showAddress && (
+                <div className="absolute top-14 left-0 bg-white border border-gray-200 shadow-lg rounded-lg text-sm w-full z-20 py-2">
+                  {addresses.map((address) => (
+                    <p
+                      key={address._id}
+                      onClick={() => {
+                        setSelectedAddressId(address._id);
+                        setShowAddress(false);
+                      }}
+                      className="text-gray-600 px-3 py-2 hover:bg-indigo-50 cursor-pointer transition"
+                    >
+                      {address.street}, {address.city}, {address.state}
+                    </p>
+                  ))}
                   <p
-                    key={index}
-                    onClick={() => {
-                      setSelectedAddress(address);
-                      setShowAddress(false);
-                    }}
-                    className="text-gray-600 px-3 py-2 hover:bg-indigo-50 cursor-pointer transition"
+                    onClick={() => navigate("/add-address")}
+                    className="text-primary text-center font-medium cursor-pointer p-2 hover:bg-indigo-50 border-t border-gray-100 mt-1"
                   >
-                    {address.street}, {address.city}, {address.state}
+                    + Add new address
                   </p>
-                ))}
-                <p
-                  onClick={() => navigate("/add-address")}
-                  className="text-primary text-center font-medium cursor-pointer p-2 hover:bg-indigo-50 border-t border-gray-100 mt-1"
-                >
-                  + Add new address
-                </p>
-              </div>
-            )}
-          </div>
+                </div>
+              )}
+            </div>
+          )}
 
           <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mt-5">
             Payment Method
           </p>
           <select
+            value={paymentOption}
             onChange={(e) => setPaymentOption(e.target.value)}
             className="w-full border border-gray-200 bg-white px-3 py-2.5 mt-2 rounded-lg text-sm outline-none cursor-pointer"
           >
@@ -329,10 +312,11 @@ const Cart = () => {
 
         <button
           onClick={placeOrder}
-          className="w-full py-3 mt-6 cursor-pointer bg-primary text-white font-medium rounded-lg hover:bg-primary-dull transition shadow-md hover:shadow-lg"
+          disabled={isPlacing || isCartLoading || addressesLoading}
+          className="w-full py-3 mt-6 cursor-pointer bg-primary text-white font-medium rounded-lg hover:bg-primary-dull transition shadow-md hover:shadow-lg disabled:opacity-60 disabled:cursor-not-allowed"
         >
           {paymentOption === "COD"
-            ? placingOrder
+            ? isPlacing
               ? "Placing..."
               : "Place Order"
             : "Proceed to Checkout"}

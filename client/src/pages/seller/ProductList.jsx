@@ -1,24 +1,22 @@
-import toast from "react-hot-toast";
+import { useChangeStock } from "../../hooks/useProducts";
 import { useAppContext } from "../../context/AppContext";
-
+import ProductListSkeleton from "../../components/skeletons/ProductListSkeleton";
+import ErrorState from "../../components/ui/ErrorState";
+import { getErrorMessage } from "../../lib/queryClient";
+import ProductImage from "../../components/ui/ProductImage";
+import { useDocumentTitle } from "../../hooks/useDocumentTitle";
 const ProductList = () => {
-  const { products, currency, axios, fetchProducts, productsLoading } =
-    useAppContext();
-  const toggleStock = async (id, inStock) => {
-    try {
-      const { data } = await axios.post("/api/product/stock", { id, inStock });
-      if (data.success) {
-        toast.success(data.message);
-        await fetchProducts();
-      } else {
-        toast.error(data.message);
-      }
-    } catch (error) {
-      toast.error(error.message);
-    }
-  };
+  const {
+    products,
+    currency,
+    productsLoading,
+    productsError,
+    productsErrorObj,
+    refetchProducts,
+  } = useAppContext();
+  useDocumentTitlea("Seller Products");
+  const { mutate: toggleStock, variables, isPending } = useChangeStock();
 
-  if (productsLoading) return <p>Loading...</p>;
   return (
     <div className="flex-1 py-10 flex flex-col justify-between">
       <div className="w-full md:p-10 p-4">
@@ -26,7 +24,14 @@ const ProductList = () => {
           All Products
         </h2>
 
-        {products.length === 0 ? (
+        {productsLoading ? (
+          <ProductListSkeleton />
+        ) : productsError ? (
+          <ErrorState
+            message={getErrorMessage(productsErrorObj)}
+            onRetry={refetchProducts}
+          />
+        ) : products.length === 0 ? (
           <div className="text-center py-20 text-gray-500 text-lg bg-white rounded-md border border-gray-200">
             No products found.
           </div>
@@ -44,53 +49,66 @@ const ProductList = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
-                {products.map((product) => (
-                  <tr
-                    key={product._id}
-                    className="hover:bg-gray-50/50 transition"
-                  >
-                    {/* Product Image & Name */}
-                    <td className="px-4 py-3 flex items-center space-x-3">
-                      <div className="w-14 h-14 border border-gray-200 rounded overflow-hidden bg-gray-50 flex-shrink-0 flex items-center justify-center">
-                        <img
-                          src={product.images[0]}
-                          alt={product.name}
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                      <span className="font-medium text-gray-800 truncate max-w-xs">
-                        {product.name}
-                      </span>
-                    </td>
+                {products.map((product) => {
+                  const isToggling = isPending && variables?.id === product._id;
+                  return (
+                    <tr
+                      key={product._id}
+                      className="hover:bg-gray-50/50 transition"
+                    >
+                      {/* Product Image & Name */}
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          <div className="w-14 h-14 border border-gray-200 rounded overflow-hidden bg-gray-50 shrink-0 flex items-center justify-center">
+                            {product.images?.[0] && (
+                              <ProductImage
+                                src={product.images?.[0]}
+                                alt={product.name}
+                                className="w-14 h-14 border border-gray-200 rounded shrink-0"
+                              />
+                            )}
+                          </div>
+                          <span className="font-medium text-gray-800 truncate max-w-xs">
+                            {product.name}
+                          </span>
+                        </div>
+                      </td>
 
-                    {/* Category */}
-                    <td className="px-4 py-3 text-gray-600">
-                      {product.category}
-                    </td>
+                      {/* Category */}
+                      <td className="px-4 py-3 text-gray-600">
+                        {product.category}
+                      </td>
 
-                    {/* Selling Price (Hidden on mobile) */}
-                    <td className="px-4 py-3 font-semibold text-gray-800 hidden md:table-cell">
-                      {currency}
-                      {product.offerPrice}
-                    </td>
+                      {/* Selling Price (Hidden on mobile) */}
+                      <td className="px-4 py-3 font-semibold text-gray-800 hidden md:table-cell">
+                        {currency}
+                        {product.offerPrice}
+                      </td>
 
-                    {/* In Stock Toggle Switch */}
-                    <td className="px-4 py-3">
-                      <label className="relative inline-flex items-center cursor-pointer">
-                        <input
-                          onClick={() =>
-                            toggleStock(product._id, !product.inStock)
-                          }
-                          type="checkbox"
-                          checked={product.inStock}
-                          className="sr-only peer"
-                        />
-                        <div className="w-11 h-6 bg-gray-300 rounded-full peer peer-checked:bg-primary transition-colors duration-200"></div>
-                        <span className="dot absolute left-0.5 top-0.5 w-5 h-5 bg-white rounded-full transition-transform duration-200 ease-in-out peer-checked:translate-x-5 shadow-sm"></span>
-                      </label>
-                    </td>
-                  </tr>
-                ))}
+                      {/* In Stock Toggle */}
+                      <td className="px-4 py-3">
+                        <label
+                          className={`relative inline-flex items-center cursor-pointer`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={product.inStock}
+                            disabled={isToggling}
+                            onChange={() =>
+                              toggleStock({
+                                id: product._id,
+                                inStock: !product.inStock,
+                              })
+                            }
+                            className="sr-only peer"
+                          />
+                          <div className="w-11 h-6 bg-gray-300 rounded-full peer peer-checked:bg-primary transition-colors duration-200"></div>
+                          <span className="absolute left-0.5 top-0.5 w-5 h-5 bg-white rounded-full transition-transform duration-200 ease-in-out peer-checked:translate-x-5 shadow-sm"></span>
+                        </label>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

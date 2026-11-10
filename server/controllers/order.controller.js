@@ -229,17 +229,37 @@ export const getUserOrders = async (req, res) => {
 
 export const getAllOrders = async (req, res) => {
   try {
-    const orders = await Order.find({
-      $or: [{ paymentType: "COD" }, { isPaid: true }],
-    })
-      .populate("items.product")
-      .populate("address")
-      .sort({ createdAt: -1 })
-      .lean();
+    const page = Math.max(1, Number(req.query.page) || 1);
 
-    res.json({ success: true, orders });
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 10));
+
+    const filter = {
+      $or: [{ paymentType: "COD" }, { isPaid: true }],
+    };
+
+    const [orders, total] = await Promise.all([
+      Order.find(filter)
+        .populate("items.product")
+        .populate("address")
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+
+      Order.countDocuments(filter),
+    ]);
+
+    res.json({
+      success: true,
+      orders,
+      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    });
   } catch (error) {
     console.error(error.message);
-    res.status(500).json({ success: false, message: error.message });
+
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
   }
 };

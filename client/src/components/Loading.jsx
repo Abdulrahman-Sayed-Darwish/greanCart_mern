@@ -1,18 +1,27 @@
 import { useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAppContext } from "../context/AppContext";
+import { authKeys } from "../hooks/useAuth";
+import { getCurrentUser } from "../api/auth.api";
+import { useQueryClient } from "@tanstack/react-query";
 
 const Loading = () => {
-  const { navigate, fetchUser } = useAppContext();
+  const queryClient = useQueryClient();
+  const { navigate, setCartItems } = useAppContext();
   const [searchParams] = useSearchParams();
   const next = searchParams.get("next"); // "my-orders"
 
   useEffect(() => {
     const timer = setTimeout(async () => {
-      await fetchUser(); // يجيب الكارت المحدّث (الفاضي) من الباك
-      navigate(`/${next || ""}`); // /my-orders
+      const fresh = await queryClient.fetchQuery({
+        queryKey: authKeys.user,
+        queryFn: getCurrentUser,
+        staleTime: 0,
+      });
+      setCartItems(fresh?.cartItems || {});
+      queryClient.invalidateQueries({ queryKey: ["orders", "mine"] });
+      navigate(`/${next || ""}`);
     }, 3000);
-
     return () => clearTimeout(timer);
   }, [next]);
 

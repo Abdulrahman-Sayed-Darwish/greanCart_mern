@@ -1,11 +1,11 @@
 import { useAppContext } from "../../context/AppContext";
 import { assets } from "../../assets/assets";
 import { Link, NavLink, Outlet } from "react-router-dom";
-import toast from "react-hot-toast";
+import { useSellerLogout } from "../../hooks/useAuth";
 
 const SellerLayout = () => {
-  const { setIsSeller, axios, navigate } = useAppContext();
-
+  const { navigate } = useAppContext();
+  const { mutate: logout } = useSellerLogout();
   const sidebarLinks = [
     { name: "Add Product", path: "/seller", icon: assets.add_icon },
     {
@@ -15,21 +15,6 @@ const SellerLayout = () => {
     },
     { name: "Orders", path: "/seller/orders", icon: assets.order_icon },
   ];
-
-  const logout = async () => {
-    try {
-      const { data } = await axios.post("/api/seller/logout");
-      if (data.success) {
-        setIsSeller(false);
-        toast.success(data.message);
-        navigate("/seller");
-      } else {
-        toast.error(data.message);
-      }
-    } catch (error) {
-      toast.error(error.response?.data?.message || error.message);
-    }
-  };
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
@@ -41,7 +26,9 @@ const SellerLayout = () => {
         <div className="flex items-center gap-5 text-gray-700">
           <p className="font-medium text-sm md:text-base">Hi! Admin</p>
           <button
-            onClick={logout}
+            onClick={() =>
+              logout(undefined, { onSuccess: () => navigate("/seller") })
+            }
             className="border border-gray-300 hover:bg-gray-100 rounded-full text-sm px-4 py-1.5 transition cursor-pointer"
           >
             Logout
