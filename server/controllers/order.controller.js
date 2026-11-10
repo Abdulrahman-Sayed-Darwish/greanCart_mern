@@ -1,6 +1,7 @@
 import Address from "../models/Address.js";
 import Order from "../models/Order.js";
 import Product from "../models/Product.js";
+import User from "../models/User.js";
 import Stripe from "stripe";
 // placeOrderCOD
 export const placeOrderCOD = async (req, res) => {
