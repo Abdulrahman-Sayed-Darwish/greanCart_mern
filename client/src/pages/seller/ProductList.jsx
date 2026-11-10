@@ -14,7 +14,7 @@ const ProductList = () => {
     productsErrorObj,
     refetchProducts,
   } = useAppContext();
-  useDocumentTitlea("Seller Products");
+  useDocumentTitle("Seller Products");
   const { mutate: toggleStock, variables, isPending } = useChangeStock();
 
   return (
