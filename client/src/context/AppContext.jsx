@@ -6,6 +6,7 @@ import { useProducts } from "../hooks/useProducts";
 import { authKeys, useSeller, useUser } from "../hooks/useAuth";
 import api, { setUnauthorizedHandler } from "../api/axios";
 import { useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const AppContext = createContext();
@@ -37,20 +38,30 @@ export const AppContextProvider = ({ children }) => {
   // حمّل الكارت من اليوزر أول ما يتسجّل دخول أو يتعمل refresh
   const [cartReady, setCartReady] = useState(false);
 
+  const lastSynced = useRef(null); // آخر نسخة نعرف إنها في السيرفر
+
   useEffect(() => {
     if (user) {
-      setCartItems(user.cartItems || {});
+      const serverCart = user.cartItems || {};
+      lastSynced.current = JSON.stringify(serverCart);
+      setCartItems(serverCart);
       setCartReady(true);
     } else {
+      lastSynced.current = null;
       setCartReady(false);
     }
   }, [user?._id]);
 
   useEffect(() => {
     if (!user || !cartReady) return;
+
+    const serialized = JSON.stringify(cartItems);
+    if (serialized === lastSynced.current) return; // مفيش تغيير فعلي من المستخدم
+
     const timer = setTimeout(async () => {
       try {
         await api.post("/api/cart/update", { cartItems });
+        lastSynced.current = serialized;
       } catch (error) {
         toast.error(error.response?.data?.message || error.message);
       }
