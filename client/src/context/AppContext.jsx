@@ -35,9 +35,30 @@ export const AppContextProvider = ({ children }) => {
   // fetch seller status / admin@example.com
 
   // حمّل الكارت من اليوزر أول ما يتسجّل دخول أو يتعمل refresh
+  const [cartReady, setCartReady] = useState(false);
+
   useEffect(() => {
-    if (user) setCartItems(user.cartItems || {});
+    if (user) {
+      setCartItems(user.cartItems || {});
+      setCartReady(true);
+    } else {
+      setCartReady(false);
+    }
   }, [user?._id]);
+
+  useEffect(() => {
+    if (!user || !cartReady) return;
+    const timer = setTimeout(async () => {
+      try {
+        await api.post("/api/cart/update", { cartItems });
+      } catch (error) {
+        toast.error(error.response?.data?.message || error.message);
+      }
+    }, 500);
+
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartItems, cartReady]);
 
   useEffect(() => {
     setUnauthorizedHandler((url) => {
