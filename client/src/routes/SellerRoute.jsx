@@ -1,19 +1,20 @@
-import { Navigate, useLocation } from "react-router-dom";
+import { Suspense, lazy } from "react";
 import { useAppContext } from "../context/AppContext";
 import PageLoader from "../components/PageLoader";
-import SellerLayout from "../pages/seller/SellerLayout";
+
+const SellerLayout = lazy(() => import("../pages/seller/SellerLayout"));
+const SellerLogin = lazy(() => import("../components/seller/SellerLogin"));
 
 const SellerRoute = () => {
   const { isSeller, isSellerLoading } = useAppContext();
-  const location = useLocation();
 
   if (isSellerLoading) return <PageLoader />;
 
-  if (!isSeller) {
-    return <Navigate to="/" replace state={{ from: location }} />;
-  }
-
-  return <SellerLayout />;
+  return (
+    <Suspense fallback={<PageLoader />}>
+      {isSeller ? <SellerLayout /> : <SellerLogin />}
+    </Suspense>
+  );
 };
 
 export default SellerRoute;
