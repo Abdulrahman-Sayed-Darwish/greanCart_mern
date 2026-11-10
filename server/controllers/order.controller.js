@@ -156,11 +156,10 @@ export const stripeWebhooks = async (req, res) => {
   const stripeInstance = new Stripe(process.env.STRIPE_SECRET_KEY);
   const sig = req.headers["stripe-signature"];
 
-  // 1) تحقق إن الطلب جاي من Stripe فعلًا
   let event;
   try {
     event = stripeInstance.webhooks.constructEvent(
-      req.body, // الجسم الخام (Buffer)
+      req.body,
       sig,
       process.env.STRIPE_WEBHOOK_SECRET,
     );
@@ -169,7 +168,6 @@ export const stripeWebhooks = async (req, res) => {
     return res.status(400).send(`Webhook Error: ${error.message}`);
   }
 
-  // 2) تعامل مع الحدث
   try {
     switch (event.type) {
       case "checkout.session.completed": {
@@ -187,7 +185,6 @@ export const stripeWebhooks = async (req, res) => {
         const session = event.data.object;
         const { orderId } = session.metadata;
 
-        // امسح الأوردر بس لو لسه ما اتدفعش
         await Order.findOneAndDelete({ _id: orderId, isPaid: false });
         break;
       }

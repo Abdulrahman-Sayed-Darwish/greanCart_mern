@@ -15,6 +15,7 @@ import ProductListSkeleton from "./components/skeletons/ProductListSkeleton";
 import SellerOrdersSkeleton from "./components/skeletons/SellerOrdersSkeleton";
 import PageTransition from "./components/ui/PageTransition";
 import { AnimatePresence } from "framer-motion";
+const Loading = lazy(() => import("./components/Loading"));
 
 // Pages (lazy)
 const Home = lazy(() => import("./pages/Home"));
@@ -56,6 +57,7 @@ function App() {
             <Routes>
               {/* Public */}
               <Route path="/" element={page(Home)} />
+              <Route path="/loader" element={page(Loading)} />
               <Route path="/contact" element={page(Contact)} />
               <Route path="/products" element={page(AllProducts)} />
               <Route
