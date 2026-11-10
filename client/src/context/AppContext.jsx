@@ -81,20 +81,6 @@ export const AppContextProvider = ({ children }) => {
     }
   }, [user, userLoading]);
 
-  useEffect(() => {
-    if (!user) return;
-
-    const timer = setTimeout(async () => {
-      try {
-        await api.post("/api/cart/update", { cartItems });
-      } catch (error) {
-        toast.error(error.response?.data?.message || error.message);
-      }
-    }, 500);
-
-    return () => clearTimeout(timer); // لو الكارت اتغيّر قبل الـ 500ms، الغي الطلب القديم
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cartItems]);
   // add product to cart
   const addToCart = (itemId) => {
     setCartItems((prevCartItems) => {

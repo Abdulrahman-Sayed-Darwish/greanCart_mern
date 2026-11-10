@@ -21,7 +21,7 @@ const Loading = () => {
       setCartItems(fresh?.cartItems || {});
       queryClient.invalidateQueries({ queryKey: ["orders", "mine"] });
       navigate(`/${next || ""}`);
-    }, 3000);
+    }, 5000);
     return () => clearTimeout(timer);
   }, [next]);
 
